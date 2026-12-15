@@ -78,3 +78,46 @@ def test_thinking_option_is_local_qwen_only():
     assert resolve_thinking_option(LOCAL_QWEN, True, force_disabled=True) is False
     assert resolve_thinking_option(GPT6_LUNA_HIGH, False) is None
     assert resolve_thinking_option(GPT6_LUNA_HIGH, True, force_disabled=True) is None
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("narrator,model", [
+    ("local_qwen", "ddu-narrator"),
+    (GPT6_LUNA_HIGH, "gpt-6-luna"),
+])
+@pytest.mark.parametrize("state,expected", [
+    ("connected", True),
+    ("health_unavailable", False),
+    ("unauthorized", False),
+    ("missing_model", False),
+    ("connection_error", False),
+])
+async def test_readiness_with_simulated_gateway(narrator, model, state, expected):
+    calls = []
+
+    def handle(request):
+        calls.append(request.url.path)
+        assert request.headers["authorization"] == "Bearer " + "x" * 32
+        if state == "connection_error":
+            raise httpx.ConnectError("simulated offline gateway", request=request)
+        if request.url.path == "/health":
+            return httpx.Response(503 if state == "health_unavailable" else 200)
+        assert request.url.path == "/v1/models"
+        if state == "unauthorized":
+            return httpx.Response(401)
+        models = ["other"] if state == "missing_model" else [model]
+        return httpx.Response(200, json={"data": [{"id": item} for item in models]})
+
+    settings = Settings(
+        _env_file=None,
+        inference_gateway_base_url="http://gateway.test",
+        inference_gateway_token="x" * 32,
+        llm_model_alias="ddu-narrator",
+        luna_model_id="gpt-6-luna",
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        registry = build_narrator_registry(settings, client)
+        assert await registry.is_ready(narrator) is expected
+    assert calls == (["/health"] if state in {"health_unavailable", "connection_error"}
+                     else ["/health", "/v1/models"])

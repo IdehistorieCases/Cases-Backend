@@ -566,7 +566,7 @@ async def test_next_turn_prompt_includes_the_previous_visible_exchange(turn_harn
     second_output = {
         **proposal(role, turn_harness.definition.learning_objectives[0]),
         "narration": first_result["reply"],
-        "dialogue": [],
+        "dialogue": first_result["dialogue"],
         "state_operations": [],
         "learning_observations": [],
     }

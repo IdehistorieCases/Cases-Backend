@@ -247,6 +247,8 @@ async def test_rebuild_replays_ten_turns_and_keeps_contradictions_typed(turn_har
                     }
                 ],
                 "author_context_references": [],
+                "negotiation_issues": [],
+                "negotiation_history": [],
             }
         )
         session.turn_number = 10
