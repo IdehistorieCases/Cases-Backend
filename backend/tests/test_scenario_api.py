@@ -77,7 +77,7 @@ async def test_discovery_lists_active_and_authored_metadata_and_details_hide_sou
 
 
 async def test_sessions_resolve_active_version_role_and_keep_old_pin(scenario_client):
-    old = await scenario_client.post("/api/v1/sessions", json={"scenario": "versailles-1919"})
+    old = await scenario_client.post("/api/v1/sessions", json={"narrator": "local_qwen", "scenario": "versailles-1919"})
     assert old.status_code == 201
     old_data = old.json()
     scenario_client.created_sessions.append(UUID(old_data["id"]))
@@ -87,7 +87,7 @@ async def test_sessions_resolve_active_version_role_and_keep_old_pin(scenario_cl
 
     key_only_v1 = await scenario_client.post(
         "/api/v1/sessions",
-        json={"scenario": "versailles-1919"},
+        json={"narrator": "local_qwen", "scenario": "versailles-1919"},
         headers={"Idempotency-Key": str(uuid4())},
     )
     assert key_only_v1.status_code == 201
@@ -96,7 +96,7 @@ async def test_sessions_resolve_active_version_role_and_keep_old_pin(scenario_cl
     supplied_capability = "z" * 43
     paired_headers_v1 = await scenario_client.post(
         "/api/v1/sessions",
-        json={"scenario": "versailles-1919"},
+        json={"narrator": "local_qwen", "scenario": "versailles-1919"},
         headers={
             "Idempotency-Key": str(uuid4()),
             "X-Session-Capability": supplied_capability,
@@ -108,7 +108,7 @@ async def test_sessions_resolve_active_version_role_and_keep_old_pin(scenario_cl
 
     async with session_factory() as db, db.begin():
         await activate_scenario_version(db, "versailles-1919", "2.5")
-    default = await scenario_client.post("/api/v1/sessions", json={"scenario": "versailles-1919"})
+    default = await scenario_client.post("/api/v1/sessions", json={"narrator": "local_qwen", "scenario": "versailles-1919"})
     assert default.status_code == 201
     default_data = default.json()
     scenario_client.created_sessions.append(UUID(default_data["id"]))
@@ -116,7 +116,7 @@ async def test_sessions_resolve_active_version_role_and_keep_old_pin(scenario_cl
     assert default_data["role_id"] == "british_adviser"
 
     requested = await scenario_client.post(
-        "/api/v1/sessions", json={"scenario": "versailles-1919", "role_id": "british_adviser"}
+        "/api/v1/sessions", json={"narrator": "local_qwen", "scenario": "versailles-1919", "role_id": "british_adviser"}
     )
     assert requested.status_code == 201
     requested_data = requested.json()
@@ -126,7 +126,7 @@ async def test_sessions_resolve_active_version_role_and_keep_old_pin(scenario_cl
     async with session_factory() as db:
         before = (await db.execute(select(GameSession.id))).scalars().all()
     invalid = await scenario_client.post(
-        "/api/v1/sessions", json={"scenario": "versailles-1919", "role_id": "germany"}
+        "/api/v1/sessions", json={"narrator": "local_qwen", "scenario": "versailles-1919", "role_id": "germany"}
     )
     assert invalid.status_code == 422
     async with session_factory() as db:
@@ -200,7 +200,7 @@ async def test_active_playable_v2_release_queues_initialization_until_opening_is
     capability = secrets.token_urlsafe(32)
     create = await scenario_client.post(
         "/api/v1/sessions",
-        json={"scenario": "versailles-1919"},
+        json={"narrator": "local_qwen", "scenario": "versailles-1919"},
         headers={
             "Idempotency-Key": str(request_key),
             "X-Session-Capability": capability,

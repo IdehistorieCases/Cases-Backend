@@ -112,7 +112,7 @@ async def create_v2_session(client, slug: str, *, request_key=None, capability=N
     capability = capability or secrets.token_urlsafe(32)
     response = await client.post(
         "/api/v1/sessions",
-        json={"scenario": slug},
+        json={"narrator": "local_qwen", "scenario": slug},
         headers=create_headers(request_key=request_key, capability=capability),
     )
     assert response.status_code == 201, response.text
@@ -131,12 +131,12 @@ async def set_job_due(job_id: UUID) -> None:
 
 async def test_duplicate_create_retries_reuse_the_pinned_session_and_job(v2_client):
     client, slug = v2_client
-    missing_idempotency = await client.post("/api/v1/sessions", json={"scenario": slug})
+    missing_idempotency = await client.post("/api/v1/sessions", json={"narrator": "local_qwen", "scenario": slug})
     assert missing_idempotency.status_code == 422
 
     request_key = uuid4()
     capability = "c" * 43
-    payload = {"scenario": slug}
+    payload = {"narrator": "local_qwen", "scenario": slug}
 
     first, retry = await asyncio.gather(
         client.post(
@@ -201,7 +201,7 @@ async def test_duplicate_create_retries_reuse_the_pinned_session_and_job(v2_clie
 
     mismatched_retry = await client.post(
         "/api/v1/sessions",
-        json={"scenario": slug, "role_id": "another-role"},
+        json={"narrator": "local_qwen", "scenario": slug, "role_id": "another-role"},
         headers=create_headers(request_key=request_key, capability=capability),
     )
     assert mismatched_retry.status_code == 409
@@ -224,7 +224,7 @@ async def test_draft_v2_release_cannot_start_a_game_session(tmp_path):
     ) as client:
         response = await client.post(
             "/api/v1/sessions",
-            json={"scenario": slug},
+            json={"narrator": "local_qwen", "scenario": slug},
             headers=create_headers(request_key=uuid4(), capability=secrets.token_urlsafe(32)),
         )
 
@@ -461,7 +461,7 @@ async def test_expired_capability_cannot_replay_session_creation(v2_client):
 
     replay = await client.post(
         "/api/v1/sessions",
-        json={"scenario": slug},
+        json={"narrator": "local_qwen", "scenario": slug},
         headers=create_headers(request_key=request_key, capability=capability),
     )
     assert replay.status_code == 404
@@ -474,7 +474,7 @@ async def test_concurrent_create_with_reused_capability_conflicts_cleanly(v2_cli
         *(
             client.post(
                 "/api/v1/sessions",
-                json={"scenario": slug},
+                json={"narrator": "local_qwen", "scenario": slug},
                 headers=create_headers(request_key=uuid4(), capability=capability),
             )
             for _ in range(2)

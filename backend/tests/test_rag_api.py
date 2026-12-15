@@ -119,7 +119,7 @@ async def policy_session():
 @pytest.mark.asyncio
 async def test_session_search_auth_pins_scenario_actor_phase_and_abstention(rag_client):
     client, fake = rag_client
-    created = await client.post("/api/v1/sessions", json={"scenario": "versailles-1919"})
+    created = await client.post("/api/v1/sessions", json={"narrator": "local_qwen", "scenario": "versailles-1919"})
     assert created.status_code == 201, created.text
     session = created.json()
     client.created_sessions.append(UUID(session["id"]))
@@ -153,7 +153,7 @@ async def test_session_search_auth_pins_scenario_actor_phase_and_abstention(rag_
 @pytest.mark.asyncio
 async def test_session_search_rejects_invalid_body_without_changing_m2_endpoints(rag_client):
     client, fake = rag_client
-    created = await client.post("/api/v1/sessions", json={"scenario": "versailles-1919"})
+    created = await client.post("/api/v1/sessions", json={"narrator": "local_qwen", "scenario": "versailles-1919"})
     session = created.json()
     client.created_sessions.append(UUID(session["id"]))
     headers = {"Authorization": f"Bearer {session['token']}"}
@@ -175,7 +175,7 @@ async def test_session_search_rejects_invalid_body_without_changing_m2_endpoints
 @pytest.mark.asyncio
 async def test_session_search_serializes_only_eligible_revalidated_evidence(rag_client):
     client, fake = rag_client
-    created = await client.post("/api/v1/sessions", json={"scenario": "versailles-1919"})
+    created = await client.post("/api/v1/sessions", json={"narrator": "local_qwen", "scenario": "versailles-1919"})
     assert created.status_code == 201
     session = created.json()
     client.created_sessions.append(UUID(session["id"]))

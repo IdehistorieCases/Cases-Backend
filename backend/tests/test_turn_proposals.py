@@ -66,9 +66,14 @@ def fixtures():
     }
     proposal = {
         "schema_version": 1,
+        "negotiation_assessment": {
+            "consequence": "Samtalen fortsætter.",
+            "remaining_disagreement": "Spørgsmålet er stadig åbent.",
+        },
+        "issue_updates": [],
         "language": "da",
         "narration": "Undersøgelsen begynder.",
-        "dialogue": [{"actor_id": role.actor_id, "text": "Hvad ønsker du at undersøge?"}],
+        "dialogue": [{"actor_id": "witness", "text": "Hvad ønsker du at undersøge?"}],
         "outcome_summary": "Undersøgelsen er sat i gang.",
         "state_operations": [
             {"type": "record_decision", "summary": "Undersøg arbejdsvilkårene."},
@@ -126,6 +131,7 @@ def test_validates_every_operation_and_keeps_truth_categories_separate():
     )
 
     assert [event.event_type for event in accepted.events] == [
+        "negotiation_turn_assessed",
         "historical_claim_recorded",
         "author_context_referenced",
         "player_claim_recorded",
@@ -140,9 +146,9 @@ def test_validates_every_operation_and_keeps_truth_categories_separate():
     assert accepted.proposal.historical_claims[0].truth_type == "historical_evidence"
     assert accepted.proposal.author_context_references[0].truth_type == "author_context"
     assert accepted.proposal.player_claims[0].truth_type == "player_claim"
-    assert accepted.events[4].player_action == action
-    assert accepted.events[0].world_date == "1888-05-01"
-    assert accepted.events[0].actor_id == role.actor_id
+    assert accepted.events[5].player_action == action
+    assert accepted.events[1].world_date == "1888-05-01"
+    assert accepted.events[1].actor_id == role.actor_id
     assert state["world_date"] == "1888-05-01"
 
 

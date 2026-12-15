@@ -84,10 +84,15 @@ class ToolSearchRetriever:
 def proposal(role, objective):
     return {
         "schema_version": 1,
+        "negotiation_assessment": {
+            "consequence": "Samtalen fortsætter.",
+            "remaining_disagreement": "Spørgsmålet er stadig åbent.",
+        },
+        "issue_updates": [],
         "language": "da",
         "narration": "Du gennemgår materialet og beder om lønregnskaberne.",
         "dialogue": [
-            {"actor_id": role.actor_id, "text": "Jeg finder de relevante mapper."}
+            {"actor_id": "witness", "text": "Jeg finder de relevante mapper."}
         ],
         "outcome_summary": "Undersøgelsen fortsætter med nye spørgsmål.",
         "state_operations": [
@@ -186,6 +191,7 @@ async def test_v2_turn_projects_committed_events_and_survives_reload(turn_harnes
         stored_session = await db.get(GameSession, UUID(session["id"]))
     assert logged[0].event_type == "player_argument"
     assert [event.event_type for event in logged[1:]] == [
+        "negotiation_turn_assessed",
         "learning_observation_recorded",
         "decision_recorded",
         "thread_opened",

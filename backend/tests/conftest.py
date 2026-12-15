@@ -51,7 +51,7 @@ class TurnHarness:
         capability = secrets.token_urlsafe(32)
         response = await self.client.post(
             "/api/v1/sessions",
-            json={"scenario": self.slug},
+            json={"scenario": self.slug, "narrator": "local_qwen"},
             headers={
                 "Idempotency-Key": str(uuid4()),
                 "X-Session-Capability": capability,
@@ -69,7 +69,7 @@ class TurnHarness:
             "scene": {"title": "Undersøgelse", "description": "Sagen undersøges."},
             "player_goal": "Undersøg arbejdsvilkårene.",
             "player_prompt": "Hvad vil du gøre?",
-            "present_actor_ids": [role.actor_id],
+            "present_actor_ids": [role.actor_id, "witness"],
             "objective_ids": [item.id for item in self.definition.learning_objectives],
             "simulation_label": "simulated",
             "open_threads": [],
@@ -126,6 +126,12 @@ async def turn_harness(tmp_path):
     shutil.copytree(SOURCE_RELEASE.parent / "notes", target / "notes")
     raw = yaml.safe_load(SOURCE_RELEASE.read_text(encoding="utf-8"))
     raw["slug"] = slug
+    raw["actors"].append({
+        "id": "witness",
+        "name": "Vidne",
+        "description": "En person med egne erfaringer.",
+        "motivations": ["at blive hørt"],
+    })
     raw["source_refs"] = ["R01"]
     raw["content_items"][0]["source_refs"] = []
     manifest = target / SOURCE_RELEASE.name

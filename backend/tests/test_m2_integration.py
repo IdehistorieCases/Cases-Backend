@@ -43,7 +43,7 @@ async def client():
 
 
 async def new_session(client):
-    response = await client.post("/api/v1/sessions", json={"scenario": "versailles-1919"})
+    response = await client.post("/api/v1/sessions", json={"narrator": "local_qwen", "scenario": "versailles-1919"})
     assert response.status_code == 201, response.text
     session = response.json()
     client.created_sessions.append(UUID(session["id"]))

@@ -74,7 +74,7 @@ async def queue_legacy_turn(session, payload):
 
 
 async def submit_turn(client, text):
-    created = await client.post("/api/v1/sessions", json={"scenario": "versailles-1919"})
+    created = await client.post("/api/v1/sessions", json={"narrator": "local_qwen", "scenario": "versailles-1919"})
     assert created.status_code == 201, created.text
     session = created.json()
     client.created_sessions.append(UUID(session["id"]))
@@ -195,7 +195,7 @@ async def test_complete_scripted_session_follows_authored_path_to_reflection(
     authored_client, script
 ):
     created = await authored_client.post(
-        "/api/v1/sessions", json={"scenario": "versailles-1919"}
+        "/api/v1/sessions", json={"narrator": "local_qwen", "scenario": "versailles-1919"}
     )
     assert created.status_code == 201, created.text
     session = created.json()
