@@ -845,3 +845,73 @@ def test_reflection_checks_manifest_payload_role_and_action():
     ):
         with pytest.raises(reflection.ReflectionBuildError):
             reflection.validate_reflection_events(events, **{**options, **altered})
+
+
+@pytest.mark.asyncio
+async def test_reflection_endpoint_uses_committed_negotiation_without_legacy_decision(turn_harness):
+    from app.game.turn_worker import process_next
+    from app.runtime.orchestrator import TurnOrchestrator
+    from test_ai_turn_integration import (
+        NoEvidenceRetriever as NoTurnEvidence,
+        ScriptedGenerator,
+        proposal,
+        quick_settings,
+    )
+
+    reflection = _reflection_service()
+    session = await turn_harness.create_ready_session()
+    action = "Undersøg regnskaberne."
+    response = await turn_harness.submit_turn(session, action)
+    assert response.status_code == 202, response.text
+    role = next(role for role in turn_harness.definition.roles if role.id == session["role_id"])
+    turn_proposal = proposal(role, turn_harness.definition.learning_objectives[0])
+    turn_proposal["state_operations"] = []
+    generator = ScriptedGenerator([turn_proposal])
+    orchestrator = TurnOrchestrator(
+        generator=generator, retrieval_service=NoTurnEvidence(), settings=quick_settings()
+    )
+    assert await process_next(orchestrator=orchestrator, settings=quick_settings())
+    headers = {"Authorization": f"Bearer {session['token']}"}
+    status = await turn_harness.client.get(response.headers["location"], headers=headers)
+    assert status.json()["status"] == "completed", status.text
+    assert "decision_recorded" not in [
+        event["event_type"] for event in status.json()["result"]["events"]
+    ]
+    completion_id = str(uuid4())
+    completion = await turn_harness.client.post(
+        f"/api/v1/sessions/{session['id']}/completion",
+        json={"client_turn_id": completion_id, "expected_turn": 1},
+        headers={**headers, "Idempotency-Key": completion_id},
+    )
+    assert completion.status_code == 201, completion.text
+    reflector = FakeReflectionGenerator({
+        "language": "da",
+        "summary": "Du bad om regnskaberne for at undersøge sagen.",
+        "objective_feedback": [{
+            "objective_id": turn_harness.definition.learning_objectives[0].id,
+            "reflection": "Du efterspurgte regnskaber som belæg.",
+        }],
+        "historical_comparison": None,
+        "historical_evidence_ids": [],
+        "uncertainty_notes": ["Der blev ikke fundet godkendte kilder."],
+    })
+    original = app.dependency_overrides.copy()
+    app.dependency_overrides[reflection.get_reflection_generator] = lambda: reflector
+    app.dependency_overrides[reflection.get_reflection_retrieval_service] = lambda: NoEvidenceRetriever()
+    try:
+        result = await turn_harness.client.post(
+            f"/api/v1/sessions/{session['id']}/reflection", headers=headers
+        )
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(original)
+    assert result.status_code == 200, result.text
+    public = result.json()
+    assert public["schema_version"] == 2
+    assert [choice["action"] for choice in public["player_choices"]] == [action]
+    assert [item["event_type"] for item in public["simulated_consequences"]] == [
+        "negotiation_turn_assessed"
+    ]
+    assert public["simulated_consequences"][0]["truth_type"] == "simulation"
+    assert public["documented_history"] == []
+    assert "grade" not in public
