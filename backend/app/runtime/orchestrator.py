@@ -31,6 +31,7 @@ from app.runtime.context import (
     augment_session_prompt_context,
     build_session_context,
 )
+from app.runtime.continuity import issue_continuity
 from app.runtime.negotiation_state import initial_negotiation_issue_state
 from app.runtime.proposals import (
     MAX_EVIDENCE_SEARCH_TOOL_CALLS,
@@ -43,7 +44,7 @@ from app.runtime.validator import ProposalValidationError, validate_turn_proposa
 from app.runtime.versailles_dialogue import negotiation_editorial_guidance
 from app.scenarios.schema_v2 import ScenarioDefinitionV2
 
-TURN_PROMPT_VERSION = "freeform-turn-da-v17-editorial"
+TURN_PROMPT_VERSION = "freeform-turn-da-v18-continuity"
 TURN_SCHEMA_VERSION = "turn-agent-response-schema-v4"
 MAX_TURN_TOKENS = 8192
 MAX_FINAL_CORRECTIONS = 2
@@ -133,6 +134,16 @@ og forslag fra modparter må ikke gemmes som spillerens tilbud.
 
 Hold fortællingen på højst ca. 800 tegn, og afslut alle sætninger helt.
 Returnér kun et JSON-objekt, der opfylder skemaet."""
+
+SYSTEM_PROMPT += """
+For hvert forhandlingspunkt viser continuity.last_proposal det seneste faktiske forslag
+og delegaternes svar. continuity.latest_discussion viser den seneste drøftelse.
+En drøftelse ændrer ikke i sig selv tidligere forslag eller deres svar. Brug turn_number
+til at skelne rækkefølgen. current_recommendation kan være en drøftelse.
+Hold punkter og delegaters standpunkter adskilt. Et advisory/non_binding resultat er
+vejledende og giver ingen bindende beslutning. Opfind ikke enighed eller vilkår.
+Besvar player_action_exact først og brug kun tidligere forslag, når de er relevante.
+"""
 
 # The gateway budgets system and user content together, so reserve the system prompt here.
 MAX_TURN_PROMPT_CHARS = MAX_INFERENCE_PROMPT_CHARS - len(SYSTEM_PROMPT)
@@ -547,9 +558,17 @@ def _bounded_prompt_state(state: dict) -> dict:
     for issue in result.get("negotiation_issues", []):
         if not isinstance(issue, dict):
             continue
-        history = issue.get("history")
-        if isinstance(history, list):
-            issue["history"] = history[-4:]
+        # Derive from the full persisted history before removing it from the prompt.
+        issue["continuity"] = issue_continuity(issue)
+        issue.pop("history", None)
+        responses = issue.get("responses")
+        if isinstance(responses, list):
+            issue["responses"] = [
+                {**response,
+                 "position": str(response.get("position") or "")[:200],
+                 "counteroffer": str(response.get("counteroffer") or "")[:280]}
+                for response in responses[:16] if isinstance(response, dict)
+            ]
     if any(omitted.values()):
         result["omitted_projection_history"] = omitted
     return result
