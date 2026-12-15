@@ -78,7 +78,7 @@ def test_two_playable_v2_cases_have_distinct_data_and_reviewed_evidence():
 
 
 def test_shared_turn_prompt_honors_explicit_requests_without_state_changes():
-    assert TURN_PROMPT_VERSION == "freeform-turn-da-v16-negotiation-issue-action"
+    assert TURN_PROMPT_VERSION == "freeform-turn-da-v17-editorial"
     assert TURN_SCHEMA_VERSION == "turn-agent-response-schema-v4"
     assert "state_operations være []" in SYSTEM_PROMPT
     assert "state_operations være []" in REPAIR_GUIDANCE["contradictory_operations"]
