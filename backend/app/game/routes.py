@@ -914,6 +914,10 @@ async def reflect_session(
                 events,
                 player_actions_by_turn=player_actions_by_turn,
                 expected_actor_id=role.actor_id,
+                expected_role_id=role.id,
+                event_manifests_by_turn={
+                    number: entry["manifest"] for number, entry in committed_turns.items()
+                },
             )
         except ReflectionBuildError as exc:
             raise HTTPException(status_code=409, detail="Committed reflection events are invalid") from exc

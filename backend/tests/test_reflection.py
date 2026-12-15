@@ -729,3 +729,119 @@ async def test_unobserved_objective_uses_grounded_public_feedback():
     assert public["objectives"][0]["reflection"] == (
         "Der blev ikke registreret en observation for dette mål."
     )
+
+
+def _negotiation_update(turn=1, issue="working_hours", excerpt="Bed om kortere arbejdstid"):
+    return {
+        "issue_id": issue,
+        "action_type": "proposal",
+        "turn_number": turn,
+        "player_action_excerpt": excerpt,
+        "proposer_role_id": "delegate",
+        "authority": "advisory",
+        "binding_status": "non_binding",
+        "status": "contested",
+        "recommendation": "Arbejdstiden bør forkortes.",
+        "responses": [
+            {"actor_id": "owner", "stance": "counter", "position": "Ønsker længere frist.",
+             "counteroffer": "En time kortere arbejdsdag fra næste år."}
+        ],
+        "consequence": "Ejeren fremsætter et modforslag.",
+        "remaining_disagreement": "Startdatoen er uafklaret.",
+    }
+
+
+def test_reflection_projects_real_negotiation_events_once_and_excludes_end_command():
+    reflection = _reflection_service()
+    definition = _definition()
+    action = "Bed om kortere arbejdstid og drøft lønnen."
+    assessment = {"turn_number": 1, "consequence": "Der opstår en forhandling.",
+                  "remaining_disagreement": "Fristen er uafklaret."}
+    first = _event(1, 1, "negotiation_turn_assessed", assessment)
+    events = [
+        _event(1, 0, "player_argument", {"text": action}),
+        first,
+        _event(1, 2, "negotiation_issue_updated", _negotiation_update()),
+        _event(1, 3, "negotiation_issue_updated",
+               _negotiation_update(issue="wages", excerpt="drøft lønnen")),
+        _event(2, 0, "player_argument", {"text": "Afslut sagen."}),
+        _event(2, 1, "scene_completed", {"reason": "player_end"}),
+        first,
+    ]
+    result = reflection.build_reflection_input(
+        definition=definition, events=list(reversed(events)),
+        postgame_context=_postgame_context([]),
+        completion_state={"completion_status": "complete", "completion_reason": "player_end",
+                          "turn_number": 2},
+    )
+    assert result["schema_version"] == 2
+    assert len(result["player_choices"]) == 1
+    assert result["player_choices"][0]["action"] == action
+    consequences = result["simulated_consequences"]
+    assert [item["event_type"] for item in consequences] == [
+        "negotiation_turn_assessed", "negotiation_issue_updated", "negotiation_issue_updated"
+    ]
+    assert [item["event_index"] for item in consequences] == [1, 2, 3]
+    assert all(item["truth_type"] == "simulation" for item in consequences)
+    assert consequences[1]["details"]["authority"] == "advisory"
+    assert consequences[1]["details"]["binding_status"] == "non_binding"
+    assert consequences[1]["details"]["responses"][0]["stance"] == "counter"
+    assert consequences[2]["details"]["issue_id"] == "wages"
+    assert result["documented_history"] == []
+    assert result["player_claims"] == []
+
+
+def test_reflection_preserves_legacy_decision_without_double_counting_negotiation():
+    reflection = _reflection_service()
+    definition = _definition()
+    action = "Bed om kortere arbejdstid."
+    events = [
+        _event(1, 0, "player_argument", {"text": action}),
+        _event(1, 1, "negotiation_issue_updated", _negotiation_update()),
+        _event(1, 2, "decision_recorded", {"player_action": action, "summary": "Undersøg fristen."}),
+    ]
+    result = reflection.build_reflection_input(
+        definition=definition, events=events, postgame_context=_postgame_context([]),
+        completion_state={"completion_status": "complete", "turn_number": 1},
+    )
+    assert result["player_choices"] == [
+        {"turn_number": 1, "event_index": 2, "action": action, "summary": "Undersøg fristen."}
+    ]
+
+
+def test_reflection_rejects_conflicting_delivery_and_mismatched_negotiation_turn():
+    reflection = _reflection_service()
+    definition = _definition()
+    for events in (
+        [_event(1, 0, "player_argument", {"text": "Første handling"}),
+         _event(1, 0, "player_argument", {"text": "Anden handling"})],
+        [_event(1, 1, "negotiation_issue_updated", _negotiation_update(turn=2))],
+    ):
+        with pytest.raises(reflection.ReflectionBuildError):
+            reflection.build_reflection_input(
+                definition=definition, events=events, postgame_context=_postgame_context([]),
+                completion_state={"completion_status": "complete", "turn_number": 1},
+            )
+
+
+def test_reflection_checks_manifest_payload_role_and_action():
+    reflection = _reflection_service()
+    action = "Bed om kortere arbejdstid."
+    update = _negotiation_update()
+    events = [_event(1, 0, "player_argument", {"text": action}),
+              _event(1, 1, "negotiation_issue_updated", update)]
+    manifest = [{"event_type": "negotiation_issue_updated", **update}]
+    options = dict(player_actions_by_turn={1: action}, expected_role_id="delegate",
+                   event_manifests_by_turn={1: manifest})
+    reflection.validate_reflection_events(events, **options)
+    changed_manifest = [{**manifest[0], "consequence": "En anden konsekvens."}]
+    with pytest.raises(reflection.ReflectionBuildError, match="manifest"):
+        reflection.validate_reflection_events(
+            events, **{**options, "event_manifests_by_turn": {1: changed_manifest}}
+        )
+    for altered in (
+        {"expected_role_id": "another_role"},
+        {"player_actions_by_turn": {1: "Diskutér løn."}},
+    ):
+        with pytest.raises(reflection.ReflectionBuildError):
+            reflection.validate_reflection_events(events, **{**options, **altered})

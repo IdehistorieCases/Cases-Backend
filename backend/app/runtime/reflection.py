@@ -23,8 +23,8 @@ from app.runtime.proposals import PlayerActionText, StateEvent
 from app.scenarios.schema import Id, ShortText, StrictModel, Text
 from app.scenarios.schema_v2 import ScenarioDefinitionV2
 
-REFLECTION_PROMPT_VERSION = "session-reflection-da-v1"
-REFLECTION_SCHEMA_NAME = "session_reflection_da_v1"
+REFLECTION_PROMPT_VERSION = "session-reflection-da-v2"
+REFLECTION_SCHEMA_NAME = "session_reflection_da_v2"
 REFLECTION_MAX_TOKENS = 2048
 MAX_REFLECTION_ITEMS = 24
 MAX_REFLECTION_QUERY_CHARS = 1200
@@ -139,16 +139,31 @@ def _normalized_event(row: object) -> tuple[int, int, str, dict]:
     return turn_number, event_index, event_type, payload
 
 
+def _ordered_reflection_events(events: list[dict]) -> list[tuple[int, int, str, dict]]:
+    """Order committed events and reject conflicting deliveries of the same event."""
+    unique: dict[tuple[int, int], tuple[int, int, str, dict]] = {}
+    for row in events:
+        event = _normalized_event(row)
+        key = event[:2]
+        if key in unique and unique[key] != event:
+            raise ReflectionBuildError("conflicting committed reflection events")
+        unique[key] = event
+        if event[2] in {"negotiation_turn_assessed", "negotiation_issue_updated"}:
+            if event[3].get("turn_number") != event[0]:
+                raise ReflectionBuildError("committed negotiation turn is invalid")
+    return [unique[key] for key in sorted(unique)]
+
+
 def validate_reflection_events(
     events: list[dict],
     *,
     player_actions_by_turn: dict[int, str] | None = None,
     expected_actor_id: str | None = None,
+    expected_role_id: str | None = None,
+    event_manifests_by_turn: dict[int, list[dict]] | None = None,
 ) -> list[dict]:
     """Validate typed events and, for API histories, their committed player identity."""
-    normalized = sorted(
-        (_normalized_event(row) for row in events), key=lambda item: (item[0], item[1])
-    )
+    normalized = _ordered_reflection_events(events)
     if player_actions_by_turn is None:
         return events
 
@@ -164,6 +179,8 @@ def validate_reflection_events(
             if payload.get("actor_id") != expected_actor_id:
                 raise ReflectionBuildError("committed reflection event actor is invalid")
 
+    if event_manifests_by_turn is not None and set(events_by_turn) != set(event_manifests_by_turn):
+        raise ReflectionBuildError("committed reflection manifests do not match their turns")
     if set(events_by_turn) != set(player_actions_by_turn):
         raise ReflectionBuildError("committed reflection turns do not match their requests")
     for turn_number, turn_events in events_by_turn.items():
@@ -175,7 +192,22 @@ def validate_reflection_events(
             or turn_events[0][2].get("text") != player_actions_by_turn[turn_number]
         ):
             raise ReflectionBuildError("committed player action does not match its request")
+        if event_manifests_by_turn is not None:
+            manifest = event_manifests_by_turn[turn_number]
+            actual = [
+                {"event_type": event_type, **payload}
+                for _, event_type, payload in turn_events[1:]
+            ]
+            if not isinstance(manifest, list) or actual != manifest:
+                raise ReflectionBuildError("committed reflection events do not match their manifest")
         for _, event_type, payload in turn_events:
+            if event_type == "negotiation_issue_updated":
+                excerpt = " ".join(payload["player_action_excerpt"].casefold().split())
+                action = " ".join(player_actions_by_turn[turn_number].casefold().split())
+                if excerpt not in action or (
+                    expected_role_id is not None and payload["proposer_role_id"] != expected_role_id
+                ):
+                    raise ReflectionBuildError("committed negotiation does not match its player action")
             if (
                 event_type == "decision_recorded"
                 and payload.get("player_action") != player_actions_by_turn[turn_number].strip()
@@ -229,7 +261,7 @@ def build_reflection_input(
     ):
         raise ReflectionBuildError("postgame context does not match the pinned scenario")
 
-    normalized = sorted((_normalized_event(row) for row in events), key=lambda item: (item[0], item[1]))
+    normalized = _ordered_reflection_events(events)
     evidence = context_payload.get("evidence", {})
     context_passages = evidence.get("passages", []) if isinstance(evidence, dict) else []
     if not isinstance(context_passages, list):
@@ -276,6 +308,18 @@ def build_reflection_input(
             if text:
                 player_arguments[turn_number] = text
 
+    # A negotiation can update several issues in one turn. Record the actual
+    # player action once, and keep each simulated response attached to its event.
+    legacy_decision_turns = {
+        turn for turn, _, kind, _ in normalized if kind == "decision_recorded"
+    }
+    negotiation_excerpts: dict[int, str] = {}
+    for turn, _, kind, payload in normalized:
+        if kind == "negotiation_issue_updated":
+            excerpt = _bounded_text(payload.get("player_action_excerpt"))
+            if excerpt:
+                negotiation_excerpts.setdefault(turn, excerpt)
+    negotiation_choices: set[int] = set()
     choices = []
     consequences = []
     player_claims = []
@@ -295,6 +339,40 @@ def build_reflection_input(
                         "summary": summary,
                     }
                 )
+        elif event_type in {"negotiation_turn_assessed", "negotiation_issue_updated"}:
+            action = player_arguments.get(turn_number)
+            if action and turn_number not in legacy_decision_turns and turn_number not in negotiation_choices:
+                choices.append({
+                    "turn_number": turn_number,
+                    "event_index": event_index,
+                    "action": action,
+                    "summary": negotiation_excerpts.get(turn_number) or action,
+                })
+                negotiation_choices.add(turn_number)
+            details = {
+                key: value
+                for key in ("consequence", "remaining_disagreement", "recommendation")
+                if (value := _bounded_text(payload.get(key))) is not None
+            }
+            if event_type == "negotiation_issue_updated":
+                for key in ("issue_id", "action_type", "proposer_role_id", "authority", "binding_status", "status"):
+                    details[key] = payload[key]
+                details["responses"] = [
+                    {
+                        key: (_bounded_text(value) if key in {"position", "counteroffer"} else value)
+                        for key, value in response.items()
+                        if value is not None
+                    }
+                    for response in payload["responses"]
+                ]
+            if details:
+                consequences.append({
+                    "turn_number": turn_number,
+                    "event_index": event_index,
+                    "event_type": event_type,
+                    "truth_type": "simulation",
+                    "details": details,
+                })
         elif event_type in {
             "simulation_event_recorded",
             "thread_opened",
@@ -384,7 +462,7 @@ def build_reflection_input(
     else:
         evidence_status = "evidence_unavailable"
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "scenario": {"slug": definition.slug, "version": definition.version},
         "completion": {
             "status": "complete",
@@ -689,6 +767,7 @@ def public_reflection_result(generation: ReflectionGeneration, reflection_input:
         for objective in reflection_input.get("objectives", [])
     ]
     return {
+        "schema_version": 2,
         "status": "ready",
         "completion": reflection_input.get("completion"),
         "summary": proposal.summary,
