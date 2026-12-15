@@ -18,9 +18,10 @@ from app.ai.llm import (
 from app.runtime.context import SessionPromptContext
 from app.runtime.negotiation_state import initial_negotiation_issue_state
 from app.runtime.schemas import HistoricalClaimProposal, OpeningProposal
+from app.runtime.versailles_dialogue import negotiation_editorial_guidance
 from app.scenarios.schema_v2 import ScenarioDefinitionV2
 
-OPENING_PROMPT_VERSION = "opening-da-v4"
+OPENING_PROMPT_VERSION = "opening-da-v5-editorial"
 OPENING_SCHEMA_VERSION = "opening-schema-v1"
 CONTEXT_VERSION = "session-context-v2"
 MAX_OPENING_TOKENS = 5632
@@ -334,6 +335,9 @@ async def generate_opening(
             "citation_ready_evidence_ids": citation_ready_ids,
         },
     }
+    system_prompt = SYSTEM_PROMPT + negotiation_editorial_guidance(
+        definition.slug, definition.version, opening=True
+    )
     generation_context = replace(context, payload=opening_payload)
 
     schema_sha256 = _digest(OPENING_SCHEMA)
@@ -417,11 +421,11 @@ async def generate_opening(
             )
             request_prompt = user_prompt + repair_header + unsafe_output[:output_budget]
 
-        prompt_sha256 = _prompt_hash(SYSTEM_PROMPT, request_prompt)
+        prompt_sha256 = _prompt_hash(system_prompt, request_prompt)
         started = perf_counter()
         try:
             completion = await generator.generate_structured(
-                system_prompt=SYSTEM_PROMPT,
+                system_prompt=system_prompt,
                 user_prompt=request_prompt,
                 schema_name="ddu_session_opening",
                 response_schema=OPENING_SCHEMA,

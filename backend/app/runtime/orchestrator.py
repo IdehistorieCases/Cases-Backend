@@ -40,9 +40,10 @@ from app.runtime.proposals import (
     TurnProposal,
 )
 from app.runtime.validator import ProposalValidationError, validate_turn_proposal
+from app.runtime.versailles_dialogue import negotiation_editorial_guidance
 from app.scenarios.schema_v2 import ScenarioDefinitionV2
 
-TURN_PROMPT_VERSION = "freeform-turn-da-v16-negotiation-issue-action"
+TURN_PROMPT_VERSION = "freeform-turn-da-v17-editorial"
 TURN_SCHEMA_VERSION = "turn-agent-response-schema-v4"
 MAX_TURN_TOKENS = 8192
 MAX_FINAL_CORRECTIONS = 2
@@ -124,7 +125,7 @@ backend kan kontrollere, at forslaget kom fra spilleren. Brug kun issue_id fra n
 For hvert issue update skal du beskrive rådgiverens anbefaling eller diskussionspunkt, én reaktion fra
 hver required_responder_ids delegation med stance accept/counter/reject/defer, samt konsekvens og
 resterende uenighed. Ved action_type="discussion" skal delegationerne bruge stance="defer" og
-forklare deres aktuelle position uden at acceptere et nyt vilkår. Counter kræver et konkret counteroffer.
+forklare deres aktuelle position uden at acceptere et nyt vilkår. Kun counter må have counteroffer, og det skal angive et konkret modvilkår.
 Opdatér ikke andre issues af sig selv. Status beregnes af backend: discussion bevarer status; accept
 fra alle til et proposal giver kun foreløbig enighed; counter eller reject giver omstridt; andre svar til et
 proposal giver foreslået. Ingen status kan gøre forslaget bindende. Spørgsmål, hypotetiske muligheder
@@ -759,6 +760,8 @@ class TurnOrchestrator:
         if not callable(getattr(generator, "generate_structured", None)):
             raise TurnGenerationFailure("INFERENCE_UNAVAILABLE", retryable=True)
 
+        editorial = negotiation_editorial_guidance(definition.slug, definition.version)
+        system_prompt = SYSTEM_PROMPT + editorial
         prompt_state = _bounded_prompt_state(session.state)
         if not prompt_state.get("negotiation_issues") and definition.negotiation_issues:
             prompt_state["negotiation_issues"] = initial_negotiation_issue_state(definition)
@@ -781,6 +784,7 @@ class TurnOrchestrator:
             allowed_objective_ids=allowed_objective_ids,
             tool_calls_remaining=tool_calls_remaining,
             tool_history=[],
+            reserved_chars=len(editorial),
         )
 
         schema_sha256 = _digest(TURN_SCHEMA)
@@ -927,24 +931,24 @@ class TurnOrchestrator:
                         else 0
                     ),
                     tool_history=tool_history,
-                    reserved_chars=len(repair_header),
+                    reserved_chars=len(editorial) + len(repair_header),
                 )
                 allowed = max(
                     0,
                     min(
                         MAX_REPAIR_INPUT_CHARS,
-                        MAX_TURN_PROMPT_CHARS - len(request_prompt) - len(repair_header),
+                        MAX_TURN_PROMPT_CHARS - len(editorial) - len(request_prompt) - len(repair_header),
                     ),
                 )
                 request_prompt += repair_header + _repair_input(previous_output, structured_error)[:allowed]
 
-            prompt_sha256 = _prompt_hash(SYSTEM_PROMPT, request_prompt)
+            prompt_sha256 = _prompt_hash(system_prompt, request_prompt)
             call_started_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
             call_started_clock = monotonic()
             try:
                 completion = await asyncio.wait_for(
                     generator.generate_structured(
-                        system_prompt=SYSTEM_PROMPT,
+                        system_prompt=system_prompt,
                         user_prompt=request_prompt,
                         schema_name="ddu_turn_agent_response",
                         response_schema=TURN_SCHEMA,

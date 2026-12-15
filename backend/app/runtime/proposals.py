@@ -57,6 +57,8 @@ class DelegationIssueResponse(StrictModel):
     def counter_requires_a_term(self):
         if self.stance == "counter" and not self.counteroffer:
             raise ValueError("a counter response requires a counteroffer")
+        if self.stance != "counter" and self.counteroffer is not None:
+            raise ValueError("only a counter response may include a counteroffer")
         return self
 
 
@@ -68,6 +70,14 @@ class NegotiationIssueUpdate(StrictModel):
     responses: list[DelegationIssueResponse] = Field(max_length=16)
     consequence: ShortText
     remaining_disagreement: ShortText
+
+    @model_validator(mode="after")
+    def discussion_cannot_accept_or_counter(self):
+        if self.action_type == "discussion" and any(
+            response.stance != "defer" for response in self.responses
+        ):
+            raise ValueError("a discussion requires deferred responses")
+        return self
 
 
 class NegotiationAssessment(StrictModel):
