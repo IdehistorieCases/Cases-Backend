@@ -1,7 +1,7 @@
 name: ddu-backend
 
 x-backend-environment: &backend-environment
-  DB_HOST: postgres
+  DB_HOST: ${COMPOSE_PROJECT_NAME:-ddu-backend}-db
   DB_PORT: "5432"
   DB_NAME: ${POSTGRES_DB:-ddu_game}
   DB_USER: ${POSTGRES_USER:-ddu_app}
@@ -43,7 +43,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deployment/backend/.env}
     volumes:
       - pgdata:/var/lib/postgresql
-    networks: [data]
+    networks:
+      data:
+        aliases:
+          - ${COMPOSE_PROJECT_NAME:-ddu-backend}-db
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
@@ -66,7 +69,7 @@ services:
     restart: unless-stopped
     environment:
       <<: *backend-environment
-      DB_HOST: postgres
+      DB_HOST: ${COMPOSE_PROJECT_NAME:-ddu-backend}-db
       DB_PORT: "5432"
       DB_NAME: ${POSTGRES_DB:-ddu_game}
       DB_USER: ${POSTGRES_USER:-ddu_app}
