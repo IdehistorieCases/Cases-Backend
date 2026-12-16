@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -28,6 +28,7 @@ from app.db.models import (
     CommittedTurn,
     GameEvent,
     GameSession,
+    ScenarioContentItem,
     ScenarioVersion,
     SessionInitializationJob,
     TurnRequest,
@@ -59,6 +60,11 @@ from app.runtime.reflection import (
 )
 from app.runtime.state import project_state
 from app.scenarios.cli import scenario_readiness_report
+from app.scenarios.content_integrity import (
+    ScenarioContentIntegrityError,
+    verify_v2_content_rows,
+)
+from app.scenarios.learning_briefings import public_learning_briefings
 from app.scenarios.repository import get_active_scenario
 from app.scenarios.runtime_compatibility import (
     ScenarioRuntimeIncompatible,
@@ -265,9 +271,18 @@ async def list_narrators():
 
 
 @router.get("/scenarios/{slug}")
-async def get_scenario(slug: str):
+async def get_scenario(slug: str, version: Annotated[str | None, Query(min_length=1, max_length=32)] = None):
     async with session_factory() as db:
-        scenario = await get_active_scenario(db, slug)
+        if version is None:
+            scenario = await get_active_scenario(db, slug)
+        else:
+            scenario = (
+                await db.execute(
+                    select(ScenarioVersion).where(
+                        ScenarioVersion.slug == slug, ScenarioVersion.version == version
+                    )
+                )
+            ).scalar_one_or_none()
         if scenario is None:
             raise HTTPException(status_code=404, detail="Scenario not found")
         if scenario.definition is None:
@@ -301,10 +316,30 @@ async def get_scenario(slug: str):
                 validate_v2_definition(parsed)
             except ValueError as exc:
                 raise HTTPException(status_code=409, detail="Active scenario definition is invalid") from exc
+            briefings = []
+            if any(
+                item.kind == "player_briefing" and item.review_status == "author_reviewed"
+                for item in parsed.content_items
+            ):
+                rows = (
+                    await db.execute(
+                        select(ScenarioContentItem).where(
+                            ScenarioContentItem.scenario_version_id == scenario.id
+                        )
+                    )
+                ).scalars().all()
+                try:
+                    checked_rows = verify_v2_content_rows(scenario, rows)
+                except ScenarioContentIntegrityError as exc:
+                    raise HTTPException(
+                        status_code=409, detail="Active scenario briefings are invalid"
+                    ) from exc
+                briefings = public_learning_briefings(parsed, checked_rows)
             return {
                 **common,
                 "chronology": definition["chronology"],
                 "interaction_guidance": definition["interaction_guidance"],
+                "learning_briefings": briefings,
                 "negotiation_issues": definition.get("negotiation_issues", []),
                 "completion_policy": definition["completion_policy"],
                 "optional_beats": definition["optional_beats"],

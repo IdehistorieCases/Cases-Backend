@@ -51,6 +51,9 @@ skal have mindst ét passage-id og må ikke have en abstention.
 Skeln mellem dokumenteret historisk belæg, simulerede konsekvenser og spillerpåstande. En
 spillerpåstand eller en simuleret hændelse er aldrig dokumenteret historie. En learning observation
 viser alene, at en bestemt ræsonnering blev observeret; den beviser ikke læring eller mestring.
+Knyt feedback til en konkret registreret handling og dens simulerede følge, når de findes.
+Nævn en afvejning, og slut med ét kort spørgsmål, som spilleren kan bruge til at tænke videre.
+Hvis handling eller følge mangler, sig det kort uden at opfinde en beslutning.
 Giv ingen karakter, score, rangering eller påstand om mestring. Nævn usikkerhed og begrænsninger.
 Returnér kun JSON, der opfylder det angivne skema."""
 
@@ -501,6 +504,11 @@ def _reflection_response_schema(reflection_input: dict) -> dict:
     objective_feedback["maxItems"] = len(objective_ids)
     objective_schema = schema["$defs"]["ObjectiveReflection"]
     objective_schema["properties"]["objective_id"]["enum"] = objective_ids
+    if not reflection_input.get("citation_ready_evidence_ids"):
+        properties = schema["properties"]
+        properties["historical_comparison"] = {"type": "null"}
+        properties["historical_abstention"] = {"type": "null"}
+        properties["historical_evidence_ids"]["maxItems"] = 0
     return schema
 
 
@@ -526,7 +534,17 @@ async def generate_reflection(generator, reflection_input: dict) -> ReflectionGe
             max_tokens=REFLECTION_MAX_TOKENS,
             temperature=0,
         )
-        proposal = ReflectionProposal.model_validate(completion.output)
+        output = completion.output
+        if isinstance(output, dict) and not reflection_input.get("citation_ready_evidence_ids"):
+            # There is no eligible historical comparison to show. Discard these
+            # fields even if a provider ignored the conditional schema.
+            output = {
+                **output,
+                "historical_comparison": None,
+                "historical_evidence_ids": [],
+                "historical_abstention": None,
+            }
+        proposal = ReflectionProposal.model_validate(output)
     except Exception as exc:
         provider_code = getattr(exc, "code", None)
         if isinstance(provider_code, str) and provider_code in {

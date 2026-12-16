@@ -1,0 +1,130 @@
+# Author-written learning briefings. Historical links are for reading, not approved RAG evidence.
+schema_version: 2
+slug: versailles-1919
+version: "3.3-learning-ai"
+metadata:
+  title: "Parisfredskonferencen: åbent historisk rollespil"
+  language: da
+  summary: "Undersøg sikkerhed, retfærdighed og repræsentation gennem åbne handlinger."
+  subject: "Idéhistorie"
+  intended_audience: "HTX"
+  historical_period: {start: "1919-01-01", end: "1919-12-31"}
+historical_context:
+  introduction: >-
+    I Paris i foråret 1919 forhandler de allierede om fredsvilkårene efter verdenskrigen.
+    Du er en fiktiv britisk rådgiver. Vælg, hvad der bør prioriteres, og undersøg,
+    hvem der får indflydelse på beslutningerne.
+  counterfactual_disclaimer: >-
+    Dialogen og de mulige følger er opdigtede til spillet. Baggrundskortene
+    har links til historiske dokumenter, som du kan undersøge selv. Spillets
+    replikker er ikke historiske citater.
+actors:
+  - id: britain
+    name: "Den britiske delegation"
+    description: "Delegation med flere mulige syn på sikkerhed og økonomi."
+    motivations: [sikkerhed, genopbygning]
+    knowledge_constraints: ["Behandl ikke delegationen som én fast holdning."]
+  - id: france
+    name: "Den franske delegation"
+    description: "Delegation med sikkerheds- og genopbygningshensyn."
+    motivations: [sikkerhed, genopbygning]
+  - id: china
+    name: "Den kinesiske delegation"
+    description: "Berørt delegation med egne forslag og indsigelser."
+    motivations: [suverænitet, repræsentation]
+roles:
+  - id: british_adviser
+    actor_id: britain
+    title: "Fiktiv britisk forhandlingsrådgiver"
+    playable: true
+    introduction: "Du er opdigtet. Begrund et forslag, og overvej hvem der mangler indflydelse. Du rådgiver kun; du kan ikke indgå en bindende aftale på Storbritanniens vegne."
+    knowledge_constraints: ["Du må ikke behandle senere udfald som kendt i 1919."]
+default_role_id: british_adviser
+learning_objectives:
+  - id: weigh_security_and_justice
+    description: "Skeln mellem sikkerhed, straf og genopretning."
+    concepts: [sikkerhed, retfærdighed]
+    observable_behaviors: ["Begrund en prioritering.", "Forklar en omkostning eller modpartsbekymring."]
+  - id: examine_representation
+    description: "Undersøg hvem der deltager i beslutninger, og hvem der berøres uden tilsvarende indflydelse."
+    concepts: [repræsentation, selvbestemmelse]
+    observable_behaviors: ["Identificer en berørt part.", "Beskriv en begrænsning ved forhandlingsproceduren."]
+  - id: distinguish_simulation
+    description: "Skeln mellem forfatterkontekst og spillets kontrafaktiske udvikling."
+    concepts: [kildekritik, kontrafaktisk historie]
+    observable_behaviors: ["Mærk et alternativt udfald som kontrafaktisk."]
+chronology:
+  opening_date: "1919-04-01"
+  max_days_per_advance: 7
+interaction_guidance:
+  style: negotiation
+  freedom: open_ended
+  emphasize: [argumentation, competing_interests, historical_perspectives]
+negotiation_issues:
+  - id: french_security
+    title: "Frankrigs sikkerhed"
+    description: >-
+      Krigen har efterladt store ødelæggelser i Frankrig. Hvordan kan en aftale
+      give tryghed, hvis Tyskland senere bryder vilkårene? Overvej varighed og kontrol.
+    baseline_disagreement: >-
+      Frankrig søger stærke sikkerhedsgarantier; andre delegationer kan være uenige
+      om varighed, håndhævelse og omkostninger.
+    required_responder_ids: [france, china]
+  - id: reparations
+    title: "Erstatning og genopbygning"
+    description: >-
+      De allierede drøfter erstatning for krigsskader. Hvordan kan hjælpen til
+      genopbygning afvejes mod Tysklands mulighed for at betale?
+    baseline_disagreement: >-
+      Delegationerne er uenige om, hvor meget der bør kræves, hvem der skal bære
+      byrden, og hvilke følger kravene får.
+    required_responder_ids: [france, china]
+  - id: shandong
+    title: "Shandong og repræsentation"
+    description: >-
+      Japan besatte det tyske lejede område under krigen. Kina ønsker de tyske
+      rettigheder ført tilbage. Hvem skal høres, før der gives en anbefaling?
+    baseline_disagreement: >-
+      Kina kræver reel indflydelse og suverænitet; de øvrige delegationer skal
+      tage stilling til, om og hvordan dette indarbejdes.
+    required_responder_ids: [france, china]
+content_items:
+  - key: briefing_overview
+    kind: player_briefing
+    file: notes/3.3_overview.md
+    mode: gameplay
+    visibility: [british_adviser]
+    review_status: author_reviewed
+    world_valid_from: "1919-04-01"
+    source_refs: []
+  - key: briefing_french_security
+    kind: player_briefing
+    file: notes/3.3_french_security.md
+    mode: gameplay
+    visibility: [british_adviser]
+    review_status: author_reviewed
+    world_valid_from: "1919-04-01"
+    source_refs: []
+  - key: briefing_reparations
+    kind: player_briefing
+    file: notes/3.3_reparations.md
+    mode: gameplay
+    visibility: [british_adviser]
+    review_status: author_reviewed
+    world_valid_from: "1919-04-01"
+    source_refs: []
+  - key: briefing_shandong
+    kind: player_briefing
+    file: notes/3.3_shandong.md
+    mode: gameplay
+    visibility: [british_adviser]
+    review_status: author_reviewed
+    world_valid_from: "1919-04-01"
+    source_refs: []
+completion_policy:
+  mode: goal_or_player_end
+  min_meaningful_decisions: 2
+  max_turns: 24
+  objective_ids: [weigh_security_and_justice, examine_representation]
+optional_beats: []
+source_refs: []

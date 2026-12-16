@@ -731,6 +731,37 @@ async def test_unobserved_objective_uses_grounded_public_feedback():
     )
 
 
+@pytest.mark.asyncio
+async def test_reflection_discards_unavailable_historical_comparison():
+    reflection = _reflection_service()
+    input_data = {
+        "objectives": [{"id": "weigh_evidence", "observation_status": "observed"}],
+        "citation_ready_evidence_ids": [],
+        "evidence_status": "evidence_unavailable",
+    }
+    generator = FakeReflectionGenerator({
+        "language": "da",
+        "summary": "Du bad om en høring.",
+        "objective_feedback": [
+            {"objective_id": "weigh_evidence", "reflection": "Du efterspurgte et svar."}
+        ],
+        "historical_comparison": "En historisk sammenligning uden kilde.",
+        "historical_evidence_ids": [PASSAGE_ID],
+        "historical_abstention": "Kilden var utilstrækkelig.",
+        "uncertainty_notes": ["Forløbet viser kun de registrerede valg."],
+    })
+
+    generated = await reflection.generate_reflection(generator, input_data)
+    public = reflection.public_reflection_result(generated, input_data)
+
+    assert public["historical_evidence_ids"] == []
+    assert public["historical_abstention"] is None
+    assert public["sources"] == []
+    schema = generator.calls[0]["response_schema"]["properties"]
+    assert schema["historical_comparison"] == {"type": "null"}
+    assert schema["historical_evidence_ids"]["maxItems"] == 0
+
+
 def _negotiation_update(turn=1, issue="working_hours", excerpt="Bed om kortere arbejdstid"):
     return {
         "issue_id": issue,
@@ -849,14 +880,17 @@ def test_reflection_checks_manifest_payload_role_and_action():
 
 @pytest.mark.asyncio
 async def test_reflection_endpoint_uses_committed_negotiation_without_legacy_decision(turn_harness):
-    from app.game.turn_worker import process_next
-    from app.runtime.orchestrator import TurnOrchestrator
     from test_ai_turn_integration import (
         NoEvidenceRetriever as NoTurnEvidence,
+    )
+    from test_ai_turn_integration import (
         ScriptedGenerator,
         proposal,
         quick_settings,
     )
+
+    from app.game.turn_worker import process_next
+    from app.runtime.orchestrator import TurnOrchestrator
 
     reflection = _reflection_service()
     session = await turn_harness.create_ready_session()

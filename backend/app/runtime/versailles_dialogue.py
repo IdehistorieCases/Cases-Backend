@@ -8,7 +8,7 @@ from __future__ import annotations
 
 def negotiation_editorial_guidance(slug: str, version: str, *, opening: bool = False) -> str:
     """Return guidance only for the matching pinned scenario."""
-    if (slug, version) != ("versailles-1919", "3.1-negotiation-ai"):
+    if slug != "versailles-1919" or version not in {"3.1-negotiation-ai", "3.3-learning-ai"}:
         return ""
 
     common = """
@@ -24,6 +24,28 @@ suverænitet og reel indflydelse og kan spørge, hvem der får ordet og hvem der
 Lad den britiske rådgiver afveje hensyn og anbefale et vilkår. Delegationernes svar
 kan acceptere foreløbigt, stille et konkret modvilkår, afvise eller afvente. Opfind ikke
 underskrifter, mandat, historiske citater eller nye kilder.
+"""
+    if version == "3.3-learning-ai":
+        common += """
+Spilvejledning til læringsudgaven:
+Giv hver delegation en tydelig, saglig stemme. Frankrig kan udfordre et vilkår ud fra
+sikkerhed og genopbygning. Kina kan udfordre, hvem der bliver hørt, og hvordan indflydelse
+fordeles. Lad dem også stille konkrete spørgsmål og skifte fokus, når vilkårene ændres.
+Undgå at gøre delegationerne ens eller at fremstille dem som enige internt.
+Vis én ny oplysning eller konsekvens pr. svar, når spillerens handling giver grund til det.
+Knyt konsekvensen til et tidligere vilkår. Undgå gentagne opsummeringer og standardsvar.
+Giv et kort næste spørgsmål med et reelt valg og en tydelig afvejning. Et spørgsmål fra
+spilleren kan åbne ny information uden at være en aftale. Bevar spillerens frihed til at
+foreslå en anden løsning. Baggrundskort er forfattertekst. Gengiv aldrig opdigtet dialog
+som historiske citater, og opfind ikke dokumenterede resultater eller kilder.
+"""
+    if opening and version == "3.3-learning-ai":
+        return common + """
+Åbn med én konkret uenighed og et spørgsmål, spilleren kan tage stilling til.
+Spilleren har endnu ikke foreslået, accepteret eller besluttet noget. Lad eventuelle
+forslag komme fra en delegation, eller præsenter dem som åbne muligheder. Giv ikke
+spilleren handlinger eller replikker på forhånd. Hold teksten kort og konkret.
+Undgå tekniske oplysninger om kildestatus i dialogen. Baggrundskortene viser kilderne.
 """
     if opening:
         return common + """

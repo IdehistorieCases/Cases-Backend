@@ -31,6 +31,7 @@ OPENING_SCHEMA = OpeningProposal.model_json_schema()
 PINNED_PRESENT_ACTOR_IDS = {
     ("versailles-1919", "3.1-ai"): frozenset({"britain", "france", "china"}),
     ("versailles-1919", "3.1-negotiation-ai"): frozenset({"britain", "france", "china"}),
+    ("versailles-1919", "3.3-learning-ai"): frozenset({"britain", "france", "china"}),
 }
 
 SYSTEM_PROMPT = """Du er fortæller i et dansk, tekstbaseret historisk læringsspil.
